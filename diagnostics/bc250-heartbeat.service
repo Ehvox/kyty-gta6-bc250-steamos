@@ -1,0 +1,10 @@
+[Unit]
+Description=BC-250 : battement de cœur (heure écrite chaque seconde, sans GPU)
+
+[Service]
+ExecStart=%h/.local/bin/bc250-heartbeat.sh
+Restart=always
+Nice=-0
+
+[Install]
+WantedBy=default.target

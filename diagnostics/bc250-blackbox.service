@@ -1,0 +1,11 @@
+[Unit]
+Description=BC-250 : boîte noire (capteurs chaque seconde, pour diagnostiquer les freezes)
+
+[Service]
+ExecStart=%h/.local/bin/bc250-blackbox.sh
+Restart=always
+RestartSec=5
+Nice=10
+
+[Install]
+WantedBy=default.target

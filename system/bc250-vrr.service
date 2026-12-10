@@ -1,0 +1,13 @@
+[Unit]
+Description=BC-250 : garde le VRR (FreeSync) de gamescope activé en mode jeu
+After=gamescope-session.service
+PartOf=gamescope-session.target
+
+[Service]
+Type=simple
+ExecStart=%h/.local/bin/bc250-vrr.sh
+Restart=on-failure
+RestartSec=10
+
+[Install]
+WantedBy=gamescope-session.target
