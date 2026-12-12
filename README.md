@@ -1,6 +1,6 @@
 # kyty-gta6-bc250-steamos: KytyPS5-Native + GTA VI on BC-250 with SteamOS
 
-What I use to run MastaG's KytyPS5-Native nightly (`bc250-nightly-20261207-1530-bce8746`) on stock SteamOS on an AMD BC-250: Kyty settings, a kernel module, scripts, and measurements. This repository does not contain Kyty itself.
+What I use to run MastaG's KytyPS5-Native nightly (`bc250-nightly-20261207-1530-bce8746`) on stock SteamOS on an AMD BC-250: Kyty settings, patches backported onto that nightly, a kernel module, scripts, and measurements. This repository does not contain Kyty itself.
 
 - Kyty: [MastaG/KytyPS5-Native](https://github.com/MastaG/KytyPS5-Native) (`bc250`), a fork of [superkeka/KytyPS5-Native](https://github.com/superkeka/KytyPS5-Native)
 - BC-250 toolkit for SteamOS: [keyboardspecialist/bc250-steamos](https://github.com/keyboardspecialist/bc250-steamos) v0.40.1
@@ -16,25 +16,27 @@ Use only game files you obtained legally.
 | OS | SteamOS 3.9.5, kernel `7.2.7-valve2-2-neptune-72-g31504582a073`, updates blocked |
 | Toolkit | bc250-steamos v0.40.1, GTT 14 GiB (`ttm.pages_limit=3670016`) |
 | Clocks | GPU 2230 MHz, CPU 3900 MHz @ 1300 mV (toolkit `cpu-oc`, scale -21) |
-| Game | GTA VI (PPSA38500), `.zar` on a USB SSD, FSR3 2x (30 real + 30 generated fps), VRR on |
+| Game | GTA VI (PPSA38500), `.zar` converted to KYL4 on a USB NVMe SSD (UAS), 1080p, FSR3 2x (30 real + 30 generated fps), VRR on |
 
 ## Contents
 
 | Path | What |
 |---|---|
 | `env/PPSA38500` | Kyty settings for GTA VI → `~/.config/KytyPS5-Native/env/PPSA38500` |
+| `kyty-backport/` | patches on bce8746: AMM GTT reclamation (`KYTY_AMM_DEMOTE`) and the GTA VI graphics settings with their Kyty menu page, a reproducible build (distrobox) and an install/revert script. See [its README](kyty-backport/README.md) |
+| `kyl4/kyl4-convert.sh` | converts the game's `.zar` from zstd to KYL4 (LZ4) with Kyty's `kyl4conv` |
 | `kernel/bc250-amdgpu-live-vm-flush-7.2.patch` | MastaG's live VM flush op (0036 + 0038) ported to Valve 7.2.7 on top of the toolkit's amdgpu patches. Author: MastaG |
 | `kernel/build-module.sh` | builds the toolkit's amdgpu module plus that patch (copies the toolkit's prepared tree, about 4 GB) |
 | `kernel/install-module.sh` | installs it (`status` / `install <module>` / `revert`), backs up the toolkit module first |
 | `system/bc250-noupdate.sh` | blocks or unblocks SteamOS system updates (atomupd + update hosts) |
 | `system/bc250-journald10s.sh` | journald writes to disk every 10 s, so a hard freeze keeps the kernel log |
 | `system/bc250-vrr.sh` + `.service` | keeps gamescope's VRR on in game mode |
-| `diagnostics/` | black box (sensors every second, synced to disk), heartbeat, a per-session tracer for Kyty sessions (`tracesync.sh` + `microwatch.sh`), a pointer logger, and frame-time analysis scripts |
+| `diagnostics/` | black box (sensors every second, synced to disk), heartbeat, a per-session tracer for Kyty sessions (`tracesync.sh` + `microwatch.sh`), a pointer logger, and frame-time analysis scripts (`compare-windows.py`: stutters, memory and disk per time window and per disk throughput; `frame-breakdown.py`: what slow frames spend their time on) |
 
 ## Install order
 
 1. Install the toolkit and its patched amdgpu module, and set GTT to 14 GiB. Reboot and check.
-2. Install Kyty (MastaG nightly `bce8746`) and copy `env/PPSA38500`.
+2. Install Kyty (MastaG nightly `bce8746`) and copy `env/PPSA38500`. Optional: build and install the backport (`kyty-backport/`), convert the game to KYL4 (`kyl4/`).
 3. LIVE_FLUSH module:
    1. `bash kernel/build-module.sh`
    2. `bash kernel/install-module.sh install ~/bc250-liveflush-build/amdgpu-liveflush.ko.zst`
@@ -75,6 +77,26 @@ Other findings:
 - Moving the mouse pointer (for example from a controller's trackpad mapped to a mouse) drops the game to about 8 fps while the cursor moves. The GPU and the game are on time; the display pacing collapses. Disable the trackpad mouse in Steam Input for the game.
 - `KYTY_NATIVE_GPU_FLIP_TRACE=1` writes `data/flips.csv` only together with `KYTY_NATIVE_GPU_FLIP_STATS=1` in this build.
 - Never enable `KYTY_THREAD_RT` / `KYTY_GPU_RT` on SteamOS. `sched_rt_runtime_us` equals the period, so a looping real-time thread can hard-lock the board.
+
+## Memory and disk (2026-12-12)
+
+The small freezes left after the settings above come from memory, not from the GPU. The game keeps 11-12 GB in GTT out
+of 16 GB, which leaves 1.4-1.9 GB of page cache for a 243 GB `.zar`. When the game streams a new area (driving fast,
+the city), pages it just read are evicted and read again: frames > 50 ms line up with seconds of 5,000-17,000 page
+cache re-reads, 4-6x the disk throughput and 3x the major page faults of smooth seconds, at the same CPU pressure.
+
+| Change | Result |
+|---|---|
+| Samsung T7 (USB NVMe, UAS) instead of a SATA SSD in a Bulk-Only USB enclosure | data on time (textures no longer late), but in bursts: more short stutters while streaming |
+| `KYTY_ARCHIVE_IO_THREADS=2` (decompression threads, default 4) | frames > 37 ms at > 70 MB/s: 72 % → 55 % |
+| `.zar` → KYL4 (LZ4) | CPU pressure (PSI) 11 → 7; 243.5 → 272.5 GB, 33 min to convert |
+| `KYTY_AMM_DEMOTE` (backport) | GTT -0.8 GB, RAM available +0.7 GB, re-reads -25 %; gives memory back after the city |
+| no Claude Code / other apps (≈ 200 MB) | +60 MB available: the kernel refills the cache at once; no effect |
+
+Open areas are now smooth (frames > 50 ms under 1/min); the dense city still stutters. Not useful here:
+`KYTY_APR_FADVISE` (plain files only, not `.zar` members), `KYTY_ZAR_READAHEAD` (fills the cache with bytes never read),
+`KYTY_APR_DIRECT` (not for `.zar` members), `KYTY_NATIVE_GPU_BLOCK_MIB=8` (GTT unchanged), swappiness (Kyty's
+memory is not swappable; ~180 MB of other anonymous memory).
 
 ## License
 

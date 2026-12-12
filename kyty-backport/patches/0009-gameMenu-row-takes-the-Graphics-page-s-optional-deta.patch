@@ -1,0 +1,56 @@
+From 7125565857cd5f7e10bcabcd7927bbf5a09a7078 Mon Sep 17 00:00:00 2001
+From: Ehvox <98849938+Ehvox@users.noreply.github.com>
+Date: Sat, 12 Dec 2026 19:57:47 +0100
+Subject: [PATCH 9/9] gameMenu: row() takes the Graphics page's optional detail
+ line (backport onto bce8746)
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ src/graphics/presentation/gameMenu.cpp | 29 ++++++++++++++++----------
+ 1 file changed, 18 insertions(+), 11 deletions(-)
+
+diff --git a/src/graphics/presentation/gameMenu.cpp b/src/graphics/presentation/gameMenu.cpp
+index cd5a2618..63e94dee 100644
+--- a/src/graphics/presentation/gameMenu.cpp
++++ b/src/graphics/presentation/gameMenu.cpp
+@@ -389,22 +389,29 @@ void DrawGameMenu(vk::Extent2D extent) {
+ 	ImGui::TextDisabled("%s", NativeGpu::PrimaryRendering() ? "native PS5 GPU path" : "Vulkan path");
+ 	ImGui::Separator();
+ 	float       row_height = 44.0f * scale; // the patch list uses smaller rows
+-	auto        row        = [&](int index, const char* label, const char* value) {
+-        const bool selected = state.selected == index;
+-        const ImVec2 start  = ImGui::GetCursorScreenPos();
+-        const float  width  = ImGui::GetContentRegionAvail().x;
++	auto        row        = [&](int index, const char* label, const char* value, const char* detail = nullptr) {
++        // BC-250 backport: MastaG's row with the optional grey detail line (Graphics page), without his fit() helper.
++        const bool   selected    = state.selected == index;
++        const ImVec2 start       = ImGui::GetCursorScreenPos();
++        const float  width       = ImGui::GetContentRegionAvail().x;
++        const float  pad         = 12.0f * scale;
++        const float  detail_size = 16.0f * scale;
++        const float  height      = detail != nullptr ? row_height + detail_size : row_height;
++        auto*        draw        = ImGui::GetWindowDrawList();
+         if (selected) {
+-            ImGui::GetWindowDrawList()->AddRectFilled(start, {start.x + width, start.y + row_height},
+-                                                      IM_COL32(255, 255, 255, 40), 6.0f * scale);
++            draw->AddRectFilled(start, {start.x + width, start.y + height}, IM_COL32(255, 255, 255, 40), 6.0f * scale);
++        }
++        const float line    = ImGui::GetTextLineHeight();
++        const float label_y = start.y + (height - line - (detail != nullptr ? detail_size : 0.0f)) * 0.5f;
++        draw->AddText({start.x + pad, label_y}, IM_COL32(240, 240, 245, 255), label);
++        if (detail != nullptr) {
++            draw->AddText(ImGui::GetFont(), detail_size, {start.x + pad, label_y + line}, IM_COL32(150, 150, 160, 255), detail);
+         }
+-        const float text_y = start.y + (row_height - ImGui::GetTextLineHeight()) * 0.5f;
+-        ImGui::GetWindowDrawList()->AddText({start.x + 12.0f * scale, text_y}, IM_COL32(240, 240, 245, 255), label);
+         if (value != nullptr) {
+             const float value_width = ImGui::CalcTextSize(value).x;
+-            ImGui::GetWindowDrawList()->AddText({start.x + width - value_width - 12.0f * scale, text_y},
+-                                                IM_COL32(170, 200, 255, 255), value);
++            draw->AddText({start.x + width - value_width - pad, start.y + (height - line) * 0.5f}, IM_COL32(170, 200, 255, 255), value);
+         }
+-        ImGui::Dummy({width, row_height});
++        ImGui::Dummy({width, height});
+ 	};
+ 	if (state.page == Page::Main) {
+ 		row(ItemResume, "Resume", nullptr);

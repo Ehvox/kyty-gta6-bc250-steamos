@@ -1,0 +1,72 @@
+From 08e87f13e389b256a502924bf2f6e1d65942f23d Mon Sep 17 00:00:00 2001
+From: erewego <erewego@noreply.git.disroot.org>
+Date: Fri, 11 Dec 2026 04:50:57 +0200
+Subject: [PATCH 4/9] videoOut: graphics settings flip hook in
+ VideoOutDriver::SubmitEopFlip
+
+Symptom: on the BC-250 (GTA VI PPSA38500 01.002.001, build 68937926,
+KYTY_GRAPHICS_SETTINGS pointing at a file holding {}, 180 s run on
+2026-12-11 04:45) the engine logged "active for GTA VI, 31 settings"
+and then nothing: no "game values read" line, no sharpening sample,
+no status file, although the game was in play for about two minutes.
+
+Cause (from the code, confirmed only by the next run): GTA flips
+through libSceAgc's SetFlip. agc_set_flip (src/libs/agc.cpp) calls
+VideoOutDriver::SubmitEopFlip directly, not the exported
+sceVideoOutSubmitEopFlip wrapper, and the previous commit put the
+OnFrameBoundary hook in that wrapper. So the hook never ran in GTA, and
+the capture, read-back, live writes and the menu's refresh all waited
+for a flip that never came. David's (dmorazasanchez) original, commit
+e1dbd8364, hooks the driver method; the port had moved it.
+
+Change: the hook moves from VideoOutSubmitEopFlip to the top of
+VideoOutDriver::SubmitEopFlip, which both the wrapper and Agc's SetFlip
+call, so each flip is counted once. The other two hooks
+(VideoOutSubmitFlip, SubmitFlipFromGpu) are unchanged. Without
+KYTY_GRAPHICS_SETTINGS the hook is still one relaxed atomic load.
+
+Measured: build and the 18 test runs (see the branch notes). Not
+measured: whether the read-back now happens in GTA; that needs the
+read-only run again.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+(cherry picked from commit b88acba69b4b637c88d3c71ff6546bdd142947cc)
+---
+ src/graphics/presentation/videoOut.cpp | 2 +-
+ src/loader/graphicsSettings.h          | 3 ++-
+ 2 files changed, 3 insertions(+), 2 deletions(-)
+
+diff --git a/src/graphics/presentation/videoOut.cpp b/src/graphics/presentation/videoOut.cpp
+index 5eeef217..e2cda624 100644
+--- a/src/graphics/presentation/videoOut.cpp
++++ b/src/graphics/presentation/videoOut.cpp
+@@ -3086,7 +3086,6 @@ KYTY_SYSV_ABI int VideoOutSubmitEopFlip(int handle, int index, int flip_mode, in
+                                         uint32_t* ctx) {
+ 	PRINT_NAME();
+ 	EXIT_IF(g_video_out_driver == nullptr);
+-	Loader::GraphicsSettings::OnFrameBoundary(); // GTA VI graphics settings, when opted in
+ 	NativePassCapture::NoteFlip(3); // (libSceAgc's SetFlip: the flip most titles use)
+ 
+ 	const int result = g_video_out_driver->SubmitEopFlip(handle, index, flip_mode, flip_arg, ctx, false);
+@@ -3167,6 +3166,7 @@ bool VideoOutDriver::IsSafeForRendering(int handle, int index, uint64_t before,
+ // queue, so flips submitted after it are shown after it.
+ int VideoOutDriver::SubmitEopFlip(int handle, int index, int flip_mode, int64_t flip_arg,
+                                   uint32_t* ctx, bool wait_for_slot) {
++	Loader::GraphicsSettings::OnFrameBoundary(); // GTA VI graphics settings, opt-in (Agc's SetFlip calls this directly)
+ 	if (ctx == nullptr) {
+ 		return VIDEO_OUT_ERROR_INVALID_ADDRESS;
+ 	}
+diff --git a/src/loader/graphicsSettings.h b/src/loader/graphicsSettings.h
+index c821c5d1..eefa6eec 100644
+--- a/src/loader/graphicsSettings.h
++++ b/src/loader/graphicsSettings.h
+@@ -74,7 +74,8 @@ struct MenuSnapshot {
+ void Initialize(Program* main_program);
+ void Clear();
+ 
+-// Every flip request (VideoOutSubmitFlip, SubmitFlipFromGpu, VideoOutSubmitEopFlip). One relaxed load when inactive.
++// Every flip request (VideoOutSubmitFlip, SubmitFlipFromGpu, VideoOutDriver::SubmitEopFlip: sceVideoOutSubmitEopFlip
++// and libSceAgc's SetFlip, which calls the driver directly). One relaxed load when inactive.
+ void OnFrameBoundary();
+ 
+ // The in-game menu (window thread). None of these touch the game's memory: live changes are written at the next flip.

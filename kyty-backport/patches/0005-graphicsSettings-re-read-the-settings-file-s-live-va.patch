@@ -1,0 +1,111 @@
+From 117d3768307936488f6ef9fe2e1d95679933c85c Mon Sep 17 00:00:00 2001
+From: Ehvox <98849938+Ehvox@users.noreply.github.com>
+Date: Sat, 12 Dec 2026 18:53:27 +0100
+Subject: [PATCH 5/9] graphicsSettings: re-read the settings file's live values
+ when it changes (BC-250 backport, no menu)
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ src/loader/graphicsSettings.cpp | 56 ++++++++++++++++++++++++++++++++-
+ 1 file changed, 55 insertions(+), 1 deletion(-)
+
+diff --git a/src/loader/graphicsSettings.cpp b/src/loader/graphicsSettings.cpp
+index 41111daa..7f3ccc1a 100644
+--- a/src/loader/graphicsSettings.cpp
++++ b/src/loader/graphicsSettings.cpp
+@@ -384,6 +384,7 @@ struct EngineState {
+ 	std::filesystem::path config_path;
+ 	std::filesystem::path status_path;
+ 	std::vector<Setting>  settings;
++	std::filesystem::file_time_type config_mtime {}; // BC-250 backport: live re-read of the file (ReloadLiveIfChanged)
+ 
+ 	bool                  captured = false;      // the game's globals are initialised; originals read
+ 	std::array<float, 13> tex_ref {};             // texture LOD bands at capture: reference for the scale shown
+@@ -1027,6 +1028,10 @@ void Initialize(Program* main_program) {
+ 		::printf("[GraphicsSettings] %s\n", g_state.status.c_str());
+ 		return;
+ 	}
++	{
++		std::error_code ec;
++		g_state.config_mtime = std::filesystem::last_write_time(g_state.config_path, ec);
++	}
+ 	ApplyRestartSettings(g_state);
+ 	g_state.active         = true;
+ 	g_state.commit_pending = std::any_of(g_state.settings.begin(), g_state.settings.end(), [](const Setting& st) { return st.dirty; });
+@@ -1048,12 +1053,16 @@ void Clear() {
+ 	Bump();
+ }
+ 
++namespace {
++void ReloadLiveIfChanged(EngineState& s); // BC-250 backport, defined below
++} // namespace
++
+ void OnFrameBoundary() {
+ 	if (!g_active.load(std::memory_order_relaxed)) {
+ 		return;
+ 	}
+ 	const uint64_t flip = g_flips.fetch_add(1, std::memory_order_relaxed) + 1;
+-	if (!g_needs_work.load(std::memory_order_acquire) && flip % kSharpenSampleEvery != 0) {
++	if (!g_needs_work.load(std::memory_order_acquire) && flip % kSharpenSampleEvery != 0 && flip % kReloadEvery != 0) {
+ 		return;
+ 	}
+ 	std::scoped_lock lock(g_mutex);
+@@ -1076,6 +1085,9 @@ void OnFrameBoundary() {
+ 		WriteStatus(s);
+ 		changed = true;
+ 	}
++	if (s.captured && flip % kReloadEvery == 0) {
++		ReloadLiveIfChanged(s);
++	}
+ 	if (s.captured && s.commit_pending) {
+ 		s.commit_pending = false;
+ 		if (CommitLive(s)) {
+@@ -1208,6 +1220,48 @@ std::pair<int, int> CommitStagedLocked(EngineState& s) {
+ 	return {live, restart};
+ }
+ 
++// BC-250 backport (not in MastaG's tree, which uses the in-game menu): without the menu, the settings file is re-read
++// when its modification time changes (checked every kReloadEvery flips) and its LIVE settings are staged and committed
++// as the menu's Apply would; a live setting no longer in the file goes back to the game. Restart settings stay as
++// started. Lets one drive A/B the LOD settings by editing the file.
++constexpr uint64_t kReloadEvery = 60;
++
++void ReloadLiveIfChanged(EngineState& s) {
++	std::error_code ec;
++	const auto      mtime = std::filesystem::last_write_time(s.config_path, ec);
++	if (ec || mtime == s.config_mtime) {
++		return;
++	}
++	s.config_mtime = mtime;
++	std::ifstream in(s.config_path, std::ios::binary);
++	const auto    doc = in ? Json::parse(in, nullptr, false) : Json();
++	if (!doc.is_object()) {
++		::printf("[GraphicsSettings] reload: %s unreadable, nothing changed\n", s.config_path.string().c_str());
++		return;
++	}
++	const bool has_values = doc.contains("values") && doc["values"].is_object();
++	for (auto& st: s.settings) {
++		if (st.def->mode != ApplyMode::Live) {
++			continue;
++		}
++		const auto it = has_values ? doc["values"].find(st.def->id) : doc.end();
++		if (has_values && it != doc["values"].end() && (it->is_boolean() || it->is_number())) {
++			st.staged_has = true;
++			st.staged     = Clamp(*st.def, it->is_boolean() ? (it->get<bool>() ? 1.0 : 0.0) : it->get<double>());
++		} else {
++			st.staged_has = false;
++		}
++	}
++	const auto [live, restart] = CommitStagedLocked(s);
++	(void)restart;
++	::printf("[GraphicsSettings] reload: %d live setting(s) changed at flip %llu\n", live, static_cast<unsigned long long>(s.flip));
++	for (const auto& st: s.settings) {
++		if (st.def->mode == ApplyMode::Live && st.has_override) {
++			::printf("[GraphicsSettings]   %s = %s\n", st.def->id, Format(*st.def, st.desired).c_str());
++		}
++	}
++}
++
+ } // namespace
+ 
+ bool ApplyStaged(std::string* message) {
