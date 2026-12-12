@@ -57,3 +57,22 @@ Notes from building it on SteamOS:
 - The remaining city stutters are CPU-side: frames > 50 ms have 2.5x the translate time and 4x the major page faults of
   normal frames, at the same GPU time. The page cache still cannot hold what the city streams; the LOD settings
   (`lod_scale`, `tex_lod_scale`) are the next thing to measure.
+
+### Graphics settings, one at a time (same session, city, 2026-12-12)
+
+`graphics-tests/gfx-sequence.sh` writes the settings file every 10 minutes (Kyty re-reads it within ~2 s);
+`gfx-test-auto.sh` waits for the game to start first; `gfx-step.sh` runs a single step. The first 2 minutes of
+each step are left out: every LOD change starts a wave of streaming.
+
+| Step (~8 min measured each) | frames > 37 ms / min | > 50 ms / min | 1 % low (fps) | read from disk |
+|---|---|---|---|---|
+| `lod_scale` + `tex_lod_scale` 0.80 (reference) | 513 | 27.3 | 19.4 | 20.6 GB |
+| 0.80 + `max_tex_upgrades` 3 | 473 | 12.2 | 20.4 | 20.6 GB |
+| 0.80 + `small_cull_threshold` 1.30 | 819 | 39.7 | 18.9 | 19.9 GB |
+| 0.70 | 382 | 8.3 | 20.7 | 13.0 GB |
+| **0.70 + `max_tex_upgrades` 3** | **377** | **2.6** | **21.6** | 14.9 GB |
+
+- `small_cull_threshold` 1.30 is worse everywhere, even when the disk is idle. Avoid it.
+- 0.70 shows nothing blurrier in play. Kept: `env/PPSA38500.graphics.json` →
+  `~/.config/KytyPS5-Native/graphics/PPSA38500.graphics.json`.
+- Earlier, LOD 0.80 alone against the game's 1.00 (two sessions, same area): frames > 50 ms 8.9 → 3.5 / min.

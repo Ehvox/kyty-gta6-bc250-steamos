@@ -1,0 +1,10 @@
+{
+ "schema": "kyty-graphics-settings-v1",
+ "title_id": "PPSA38500",
+ "version": "01.002.001",
+ "values": {
+  "lod_scale": 0.7,
+  "tex_lod_scale": 0.7,
+  "max_tex_upgrades": 3
+ }
+}

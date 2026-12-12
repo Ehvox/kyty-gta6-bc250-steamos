@@ -23,11 +23,14 @@ Use only game files you obtained legally.
 | Path | What |
 |---|---|
 | `env/PPSA38500` | Kyty settings for GTA VI → `~/.config/KytyPS5-Native/env/PPSA38500` |
+| `env/PPSA38500.graphics.json` | GTA VI graphics settings used here (LOD 0.70, `max_tex_upgrades` 3; needs the backport) → `~/.config/KytyPS5-Native/graphics/` |
 | `kyty-backport/` | patches on bce8746: AMM GTT reclamation (`KYTY_AMM_DEMOTE`) and the GTA VI graphics settings with their Kyty menu page, a reproducible build (distrobox) and an install/revert script. See [its README](kyty-backport/README.md) |
 | `kyl4/kyl4-convert.sh` | converts the game's `.zar` from zstd to KYL4 (LZ4) with Kyty's `kyl4conv` |
 | `kernel/bc250-amdgpu-live-vm-flush-7.2.patch` | MastaG's live VM flush op (0036 + 0038) ported to Valve 7.2.7 on top of the toolkit's amdgpu patches. Author: MastaG |
 | `kernel/build-module.sh` | builds the toolkit's amdgpu module plus that patch (copies the toolkit's prepared tree, about 4 GB) |
 | `kernel/install-module.sh` | installs it (`status` / `install <module>` / `revert`), backs up the toolkit module first |
+| `kernel/bc250-kfd-eop-events-7.2.7.patch` | MastaG's 0024 (`bc250_gfx_eop_events`): EOP interrupts of every ring reach Kyty as KFD events / an EOP log, instead of Kyty's relay queue. Ported to 7.2.7, built by `build-module.sh`. Author: MastaG |
+| `kernel/eop-events.sh` | turns it on (`on [1\|2]`, default 2) or off through `/etc/modprobe.d` + initramfs; reboot after |
 | `system/bc250-noupdate.sh` | blocks or unblocks SteamOS system updates (atomupd + update hosts) |
 | `system/bc250-journald10s.sh` | journald writes to disk every 10 s, so a hard freeze keeps the kernel log |
 | `system/bc250-vrr.sh` + `.service` | keeps gamescope's VRR on in game mode |
@@ -42,6 +45,9 @@ Use only game files you obtained legally.
    2. `bash kernel/install-module.sh install ~/bc250-liveflush-build/amdgpu-liveflush.ko.zst`
    3. Reboot.
    4. Check that Kyty's log shows `live VM flush on` and that `/sys/module/amdgpu/parameters/bc250_vm_flush_stats` counts calls.
+   5. EOP interrupts (same module): `bash kernel/eop-events.sh on`, reboot. Kyty's log then shows
+      `the graphics queue's interrupts with context ids are raised by the GPU (EOP log), context id 0 too`
+      instead of `through the relay queue (stock amdgpu)`. `eop-events.sh off` + reboot goes back.
 4. Optional:
    - `bash system/bc250-noupdate.sh` (an update replaces the kernel; the module must then be rebuilt)
    - `sudo bash system/bc250-journald10s.sh`
@@ -92,8 +98,10 @@ cache re-reads, 4-6x the disk throughput and 3x the major page faults of smooth 
 | `.zar` → KYL4 (LZ4) | CPU pressure (PSI) 11 → 7; 243.5 → 272.5 GB, 33 min to convert |
 | `KYTY_AMM_DEMOTE` (backport) | GTT -0.8 GB, RAM available +0.7 GB, re-reads -25 %; gives memory back after the city |
 | no Claude Code / other apps (≈ 200 MB) | +60 MB available: the kernel refills the cache at once; no effect |
+| GTA VI graphics settings (backport): LOD + texture LOD 0.70, `max_tex_upgrades` 3 | city, same session: frames > 50 ms 27.3 → 2.6 / min, > 37 ms 513 → 377 / min (details in `kyty-backport/README.md`) |
+| EOP interrupts (`bc250_gfx_eop_events=2`) | city, same settings, after a reboot: frames > 37 ms 377 → 143 / min, 1 % low 21.6 → 22.9 fps, with more disk reads (39.9 vs 34.8 MB/s); translate 10.0 → 7.0 ms, submit 10.9 → 7.6 ms per normal frame; no kernel errors. Different route, one session |
 
-Open areas are now smooth (frames > 50 ms under 1/min); the dense city still stutters. Not useful here:
+Open areas are smooth (frames > 50 ms under 1/min). With the last two rows the city is much better too, though not stutter-free. Not useful here:
 `KYTY_APR_FADVISE` (plain files only, not `.zar` members), `KYTY_ZAR_READAHEAD` (fills the cache with bytes never read),
 `KYTY_APR_DIRECT` (not for `.zar` members), `KYTY_NATIVE_GPU_BLOCK_MIB=8` (GTT unchanged), swappiness (Kyty's
 memory is not swappable; ~180 MB of other anonymous memory).

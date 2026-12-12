@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # Compile le module amdgpu du toolkit keyboardspecialist/bc250-steamos + LIVE_FLUSH
-# (patchs 0036 + 0038 de MastaG/linux-cachyos-bc250, portés sur le noyau Valve 7.2.7).
+# (patchs 0036 + 0038 de MastaG/linux-cachyos-bc250, portés sur le noyau Valve 7.2.7)
+# + interruptions EOP vers Kyty (patch 0024, bc250_gfx_eop_events, 0 = coupé par défaut ;
+# l'activer avec eop-events.sh on).
 #
 # Prérequis : le toolkit est installé ET son module amdgpu a déjà été compilé une fois
 # (bc250-audio-fix/patch-driver.sh) : il laisse un arbre noyau Valve patché et préparé
@@ -35,6 +37,14 @@ else
     patch -p1 --fuzz=0 --dry-run -s -f < "$PATCH" \
         || { echo "le patch ne s'applique pas exactement : arbre différent (toolkit v0.40.x + Valve 7.2.7 attendus)"; exit 1; }
     patch -p1 --fuzz=0 -s < "$PATCH"
+fi
+EOP=$HERE/bc250-kfd-eop-events-7.2.7.patch
+if grep -qF bc250_gfx_eop_events drivers/gpu/drm/amd/amdkfd/kfd_int_process_v10.c; then
+    echo "patch EOP déjà présent"
+else
+    patch -p1 --fuzz=0 --dry-run -s -f < "$EOP" \
+        || { echo "le patch EOP ne s'applique pas exactement : arbre différent"; exit 1; }
+    patch -p1 --fuzz=0 -s < "$EOP"
 fi
 make M=$M clean
 make -j"$(nproc)" M=$M modules
