@@ -1,5 +1,5 @@
 #!/bin/bash
-# Installs and drives the backported kyty_emulator (see README.md). No sudo. Close the game before install/revert.
+# Installs and drives the patched kyty_emulator (see README.md). No sudo. Close the game before install/revert.
 #
 #   bash kyty-backport.sh install <kyty_emulator>  replaces appimage/kyty_emulator (the original is kept as
 #                                                  kyty_emulator.orig), adds KYTY_AMM_VA_BATCH=0 to env/PPSA38500,
@@ -8,7 +8,7 @@
 #   bash kyty-backport.sh demote on|off            KYTY_AMM_DEMOTE while the game runs (Kyty re-reads it every 250 ms;
 #                                                  blocks already given back stay given back)
 #   bash kyty-backport.sh lod <0.5..1.5>           lod_scale and tex_lod_scale while the game runs (re-read every 60
-#                                                  frames); the in-game menu (Graphics settings) does the same
+#                                                  frames); the Home menu (Settings > Game) does the same
 #   bash kyty-backport.sh lod game                 gives both back to the game
 #   bash kyty-backport.sh status
 #

@@ -1,6 +1,6 @@
 # kyty-gta6-bc250-steamos: KytyPS5-Native + GTA VI on BC-250 with SteamOS
 
-What I use to run MastaG's KytyPS5-Native nightly (`bc250-nightly-20261207-1530-bce8746`) on stock SteamOS on an AMD BC-250: Kyty settings, patches backported onto that nightly, a kernel module, scripts, and measurements. This repository does not contain Kyty itself.
+What I use to run MastaG's KytyPS5-Native (`18d977c85`, nightly `bc250-nightly-20261229-1403-18d977c`) on stock SteamOS on an AMD BC-250: Kyty settings, one patch and the build, a kernel module, scripts, and measurements. This repository does not contain Kyty itself.
 
 - Kyty: [MastaG/KytyPS5-Native](https://github.com/MastaG/KytyPS5-Native) (`bc250`), a fork of [superkeka/KytyPS5-Native](https://github.com/superkeka/KytyPS5-Native)
 - BC-250 toolkit for SteamOS: [keyboardspecialist/bc250-steamos](https://github.com/keyboardspecialist/bc250-steamos) v0.40.1
@@ -23,8 +23,8 @@ Use only game files you obtained legally.
 | Path | What |
 |---|---|
 | `env/PPSA38500` | Kyty settings for GTA VI → `~/.config/KytyPS5-Native/env/PPSA38500` |
-| `env/PPSA38500.graphics.json` | GTA VI graphics settings used here (LOD 0.70, `max_tex_upgrades` 3; needs the backport) → `~/.config/KytyPS5-Native/graphics/` |
-| `kyty-backport/` | patches on bce8746: AMM GTT reclamation (`KYTY_AMM_DEMOTE`) and the GTA VI graphics settings with their Kyty menu page, a reproducible build (distrobox) and an install/revert script. See [its README](kyty-backport/README.md) |
+| `env/PPSA38500.graphics.json` | GTA VI graphics settings used here (LOD 0.70, `max_tex_upgrades` 3) → `~/.config/KytyPS5-Native/graphics/` |
+| `kyty-backport/` | the one patch left on 18d977c85 (the GTA VI graphics settings file is re-read while the game runs), the build with clang 23 and MastaG's profile (distrobox) and an install/revert script. See [its README](kyty-backport/README.md) |
 | `kyl4/kyl4-convert.sh` | converts the game's `.zar` from zstd to KYL4 (LZ4) with Kyty's `kyl4conv` |
 | `kernel/bc250-amdgpu-live-vm-flush-7.2.patch` | MastaG's live VM flush op (0036 + 0038) ported to Valve 7.2.7 on top of the toolkit's amdgpu patches. Author: MastaG |
 | `kernel/build-module.sh` | builds the toolkit's amdgpu module plus that patch (copies the toolkit's prepared tree, about 4 GB) |
@@ -39,7 +39,7 @@ Use only game files you obtained legally.
 ## Install order
 
 1. Install the toolkit and its patched amdgpu module, and set GTT to 14 GiB. Reboot and check.
-2. Install Kyty (MastaG nightly `bce8746`) and copy `env/PPSA38500`. Optional: build and install the backport (`kyty-backport/`), convert the game to KYL4 (`kyl4/`).
+2. Install Kyty (MastaG nightly `18d977c`) and copy `env/PPSA38500`. Optional: build and install the patched Kyty (`kyty-backport/`), convert the game to KYL4 (`kyl4/`).
 3. LIVE_FLUSH module:
    1. `bash kernel/build-module.sh`
    2. `bash kernel/install-module.sh install ~/bc250-liveflush-build/amdgpu-liveflush.ko.zst`
@@ -63,6 +63,19 @@ The module had more than 5 h of play by 2026-12-10:
 - no `Timeout waiting for VM flush` in the kernel log.
 
 The op is inert unless userspace calls it, and `amdgpu.bc250_vm_flush=0` refuses it.
+
+## Kyty 18d977c85 (2026-12-29)
+
+What it brings for GTA VI since bce8746, from MastaG's branch:
+
+- `KYTY_NATIVE_GPU_EMIT_STOP=1` (default for GTA VI): explosions no longer work out particles that have no place left. Its author, huma0xB, measured 3.2 to 3.7 ms of GPU time less per frame in the heaviest scenes, on 01.002.001. Not measured here yet.
+- `KYTY_GEM_LOCKFREE_READ=1` (default): less waiting on the GPU memory lock while driving.
+- AMM GTT reclamation (`KYTY_AMM_DEMOTE`) and the GTA VI graphics settings with their menu page, which this repository used to backport.
+- Kyty's Vulkan renderer and its former Home menu are gone; the game pauses while the Home menu is open (`KYTY_MENU_PAUSE=0` turns that off).
+
+MastaG supports CachyOS with his own kernel and Mesa only. On SteamOS this is at your own risk.
+
+The measurements below were made on bce8746.
 
 ## Measured settings (2026-12-10)
 

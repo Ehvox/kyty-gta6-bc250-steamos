@@ -1,8 +1,8 @@
-# ~/.config/KytyPS5-Native/env/PPSA38500 (GTA VI) on BC-250 + SteamOS 3.9.5 (kernel 7.2.7) + KytyPS5-Native bce8746
-# (with the patches in ../kyty-backport/). One NAME=VALUE per line, read by kytyps5-run.sh; it wins over
-# title-defaults/PPSA38500.json. Measured with KYTY_NATIVE_GPU_FLIP_TRACE (30 real fps, FSR3 2x). See ../README.md.
+# ~/.config/KytyPS5-Native/env/PPSA38500 (GTA VI 01.002.001) on BC-250 + SteamOS 3.9.5 (kernel 7.2.7) + KytyPS5-Native
+# 18d977c85 (with the patch in ../kyty-backport/). One NAME=VALUE per line, read by kytyps5-run.sh; it wins over
+# title-defaults/PPSA38500.json. The measurements are in ../README.md (made on bce8746, 30 real fps, FSR3 2x).
 
-# needs CachyOS kernel patch 0032 (absent on SteamOS): no effect, kept at 0
+# needs CachyOS kernel patch 0032 (absent on SteamOS). Tried at 1 again on 2026-12-09: a full freeze after 7 minutes
 KYTY_NATIVE_GPU_VA_BATCH=0
 # measured 0 reheads with LIVE_FLUSH (chains no longer end early): useless, 0
 KYTY_NATIVE_GPU_STREAM_REHEAD=0
@@ -10,30 +10,43 @@ KYTY_NATIVE_GPU_STREAM_REHEAD=0
 KYTY_NATIVE_GPU_FRAMES_AHEAD=2
 # FSR3 optical flow at 1/4 resolution: less GPU work
 KYTY_FRAMEGEN_OPTICAL_FLOW_DIVISOR=4
-# Kyty default (GTA title default is normal). Note: applies to plain host files only, not to members of a .zar
+# Kyty default (GTA title default is normal). Applies to plain host files only, not to members of a .zar
 KYTY_APR_FADVISE=random
 # plain mutex, no clock reads per lock (tiny gain)
 KYTY_GEM_LOCK_STATS=0
 # VALIDATED: p99 frame 36.4 ms vs 42.2, frames > 37 ms 14/min vs 71, 1 % low 25.4 vs 21.6 fps
 KYTY_FLIP_SUBMIT_DEPTH=2
 
-# In use together since 2026-12-11; each alone showed no gain at 1080p, and the 2026-12-12 A/B without them was
-# inconclusive (frames > 50 ms swing a lot with how much the game streams)
+# In use together since 2026-12-11; each alone showed no gain at 1080p
 KYTY_NATIVE_GPU_FLUSH_FIRST=1
 KYTY_NATIVE_GPU_FLUSH_EACH=1
 KYTY_WAIT_SPIN_US=50
 KYTY_NATIVE_GPU_KFD_PRIORITY=7
-
-# 2026-12-12: the threads that decompress the .zar blocks (default 4). 2 spreads the decode bursts: frames > 37 ms
-# while the disk reads > 70 MB/s went from 72 % to 55 % (frames > 50 ms unchanged)
-KYTY_ARCHIVE_IO_THREADS=2
-
-# Only with the backported build (../kyty-backport/): AMM GTT reclamation ON (code default), its mapping-wait batching
-# OFF (it changes the page-table wait path, where this board had GPU hangs before; not tested on here)
+# threads that decompress the .zar blocks (Kyty's default)
+KYTY_ARCHIVE_IO_THREADS=4
+# AMM GTT reclamation stays on (code default), its mapping-wait batching off
 KYTY_AMM_VA_BATCH=0
 
+# SDL's audio threads in real time: ended the crackling sound (2026-12-15)
+SDL_THREAD_FORCE_REALTIME_TIME_CRITICAL=1
+
+# MastaG's defaults for GTA VI (3d12b321), written out
+KYTY_NATIVE_GPU_PICK_CURSOR=1
+KYTY_SYNC_FASTPATH=1
+KYTY_APR_ONE_POLLER=1
+KYTY_AMPR_CROSS_WAKE=1
+KYTY_NATIVE_GPU_CTX_PRIORITY=low
+KYTY_APR_LOOKAHEAD=2
+
+# never load the Decky plugin LSFG-VK's Vulkan layer into Kyty
+DISABLE_LSFG=1
+# "Run command buffers as written" off: micro-freezes here since 836cce1 (the scan was paid for, no buffer taken)
+KYTY_NATIVE_PATH=0
+
 # LIVE_FLUSH (default 2 for GTA) needs the patched amdgpu module in ../kernel/.
-# Diagnostics (uncomment for a traced session; FLIP_TRACE writes data/flips.csv only together with FLIP_STATS):
+# Optional: a RADV built with MastaG's Mesa patches 0003-0009 (FSR 4, DCC import), for Kyty alone:
+#VK_DRIVER_FILES=<install dir>/share/vulkan/icd.d/radeon_icd.x86_64.json
+# Diagnostics (on here; FLIP_TRACE writes data/flips.csv only together with FLIP_STATS):
 #KYTY_NATIVE_GPU_FLIP_TRACE=1
 #KYTY_NATIVE_GPU_FLIP_STATS=1
 #KYTY_NATIVE_GPU_KFD_TRACE=1

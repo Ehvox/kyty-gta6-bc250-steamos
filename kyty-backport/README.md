@@ -1,48 +1,44 @@
-# KytyPS5-Native bce8746 + backported memory reclamation and GTA VI graphics settings
+# KytyPS5-Native 18d977c85 + one patch
 
-Patches on top of MastaG's nightly `bc250-nightly-20261207-1530-bce8746`, the version this setup runs. The later
-nightly (`eb4a765`, 2026-12-11) was worse here: it pins Kyty's threads to 3 CPUs by default
-(`KYTY_THREAD_LAYOUT`) and still stutters more with `KYTY_THREAD_LAYOUT=0`. So instead of moving to it, two features
-were taken from it:
+One patch on top of MastaG's `bc250` branch at `18d977c85` (2026-12-29, nightly
+`bc250-nightly-20261229-1403-18d977c`), the version this setup runs:
 
-| Patch | From | What |
-|---|---|---|
-| 0001 | MastaG `20af137d` (txjc's superkeka#61) | AMM GTT reclamation: `KYTY_AMM_RESIDENT_PACK` (place in resident blocks first) and `KYTY_AMM_DEMOTE` (a 16 MiB block the AMM pool left free for 3 s goes back from GTT to RAM; sooner when RAM is short), plus `KYTY_AMM_VA_BATCH`. One conflict resolved: `SettleVa` without the `KYTY_NATIVE_GPU_KFD_FLUSH_ON_MAP=3` mode, which bce8746 does not have |
-| 0002 | MastaG `16d6306e` | `DEMOTE` and `RESIDENT_PACK` become live switches (`~/.config/KytyPS5-Native/live`) |
-| 0003, 0004 | MastaG `83e970f7`, `b88acba6` | GTA VI graphics settings (ported by MastaG from dmorazasanchez's fork): the game's LOD, texture streaming, shadow, reflection, vegetation, RT and post-processing tunables, read from the game and changed live at a flip or by a code patch at start |
-| 0005, 0006 | this repository | the settings file is re-read while the game runs (every 60 frames, when its date changes) and its live values applied, so settings can be changed without the menu |
-| 0007, 0008 | MastaG `a9477997`, `361c7025` | the **Graphics settings** page of Kyty's in-game menu, shown for GTA VI only; settings file created empty (read only) by default. The menu's Controllers page of the same commit is left out (not in bce8746) |
-| 0009 | this repository | the menu's row drawing takes the Graphics page's detail line |
+| Patch | What |
+|---|---|
+| 0001 | the GTA VI graphics settings file is re-read while the game runs (every 60 frames, when its date changes) and its live values applied, so settings can be changed from a shell, without the menu |
 
-Every patch keeps its author. GPL-2.0, like Kyty.
+Until 2026-12-12 this folder held nine patches for the nightly `bce8746`: AMM GTT reclamation and the GTA VI graphics
+settings with their menu page, taken from MastaG's newer tree. They are all in his branch now; the old patches are in this
+repository's history (commit `7570095`). GPL-2.0, like Kyty.
 
 ## Build and install
 
 ```bash
-bash kyty-backport/build.sh                 # distrobox Ubuntu 24.04 + clang, like MastaG's CI; ~4 GB, a few minutes
-bash kyty-backport/kyty-backport.sh install ~/kyty-backport-build/KytyPS5-Native/_Build/linux/kyty_emulator
+bash kyty-backport/build.sh                 # distrobox Ubuntu 24.04 + clang 23, like MastaG's CI; about 10 min
+bash kyty-backport/kyty-backport.sh install ~/kyty-backport-build/KytyPS5-Native/_Build/clang23/kyty_emulator
 ```
 
-`install` keeps the shipped binary as `appimage/kyty_emulator.orig` (`revert` puts it back), adds
-`KYTY_AMM_VA_BATCH=0` to `env/PPSA38500` and turns `KYTY_AMM_DEMOTE` on in the live file. The AppImage only copies its
-program again when its version changes, so the binary stays in place until Kyty is updated.
+Install the matching nightly first and start it once: only `kyty_emulator` is replaced, the rest must be of the same commit.
+`install` keeps the shipped binary as `appimage/kyty_emulator.orig` (`revert` puts it back), adds `KYTY_AMM_VA_BATCH=0` to
+`env/PPSA38500` and turns `KYTY_AMM_DEMOTE` on in the live file. The AppImage only copies its program again when its
+version changes, so the binary stays in place until Kyty is updated. After an update, delete the old `kyty_emulator.orig`
+before installing again.
 
 Notes from building it on SteamOS:
-- With LTO, clang needs `llvm-ar` (package `llvm`), which Ubuntu's `clang` package does not pull in.
-- `nativeShadow.cpp` (an `upper_bound` over mixed `std::pair` types) only compiles with GCC 14's libstdc++, the CI's;
-  Ubuntu 24.04 defaults to 13, hence `libstdc++-14-dev`.
-- A second `cmake` configure in the same build directory fails (the zarchive patch is applied again): configure once,
-  or delete `_Build/linux` first.
-- The binary needs only glibc 2.38 and the system libstdc++, like the shipped one.
+- MastaG's profile (`tools/pgo/kyty.profdata`) is only readable by clang 23; Ubuntu's clang 18 builds without it.
+- `nativeShadow.cpp` only compiles with GCC 14's libstdc++, hence `libstdc++-14-dev`.
+- A second `cmake` configure in the same build directory fails (the zarchive patch is applied again): configure once, or
+  delete `_Build/clang23` first.
+- Close everything large while it builds: with 9 GB free it goes through, with a game open it does not.
 
 ## Use
 
-- In game: Kyty menu → **Graphics settings**: one row per setting with the game's value and yours; Left/Right change it;
+- In game: Home menu (F10 / PS) → **Settings** → **Game**: one row per setting with the game's value and yours; Left/Right change it;
   **Apply** (live settings), **Save** (next launches), **Restore** (the game's values).
 - From a shell while the game runs: `kyty-backport.sh demote on|off`, `kyty-backport.sh lod 0.8` / `lod game`.
 - `KYTY_GRAPHICS_SETTINGS=0` in `env/PPSA38500` turns the graphics settings module off.
 
-## Measured (GTA VI, 1080p, FSR3 2x, game on a KYL4 `.zar`, 2026-12-12)
+## Measured with bce8746 (GTA VI, 1080p, FSR3 2x, game on a KYL4 `.zar`, 2026-12-12)
 
 `KYTY_AMM_DEMOTE` switched live during one session (frame times from `KYTY_NATIVE_GPU_FLIP_TRACE`):
 

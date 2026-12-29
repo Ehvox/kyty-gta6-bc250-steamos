@@ -1,19 +1,20 @@
-From 117d3768307936488f6ef9fe2e1d95679933c85c Mon Sep 17 00:00:00 2001
+From 83ba4c6ba455ebab429edbf5be162cbf2662716c Mon Sep 17 00:00:00 2001
 From: Ehvox <98849938+Ehvox@users.noreply.github.com>
-Date: Sat, 12 Dec 2026 18:53:27 +0100
-Subject: [PATCH 5/9] graphicsSettings: re-read the settings file's live values
- when it changes (BC-250 backport, no menu)
+Date: Tue, 29 Dec 2026 18:27:30 +0100
+Subject: [PATCH] graphicsSettings: re-read the settings file's live values
+ when it changes
 
-Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+The GTA VI graphics settings file is read again while the game runs (every 60 frames, when its date changes) and its live
+values are applied, so they can be changed from a shell, without the menu.
 ---
- src/loader/graphicsSettings.cpp | 56 ++++++++++++++++++++++++++++++++-
- 1 file changed, 55 insertions(+), 1 deletion(-)
+ src/loader/graphicsSettings.cpp | 55 ++++++++++++++++++++++++++++++++-
+ 1 file changed, 54 insertions(+), 1 deletion(-)
 
 diff --git a/src/loader/graphicsSettings.cpp b/src/loader/graphicsSettings.cpp
-index 41111daa..7f3ccc1a 100644
+index 4a4f019e9..780b82812 100644
 --- a/src/loader/graphicsSettings.cpp
 +++ b/src/loader/graphicsSettings.cpp
-@@ -384,6 +384,7 @@ struct EngineState {
+@@ -546,6 +546,7 @@ struct EngineState {
  	std::filesystem::path config_path;
  	std::filesystem::path status_path;
  	std::vector<Setting>  settings;
@@ -21,7 +22,7 @@ index 41111daa..7f3ccc1a 100644
  
  	bool                  captured = false;      // the game's globals are initialised; originals read
  	std::array<float, 13> tex_ref {};             // texture LOD bands at capture: reference for the scale shown
-@@ -1027,6 +1028,10 @@ void Initialize(Program* main_program) {
+@@ -1202,6 +1203,10 @@ void Initialize(Program* main_program) {
  		::printf("[GraphicsSettings] %s\n", g_state.status.c_str());
  		return;
  	}
@@ -32,11 +33,12 @@ index 41111daa..7f3ccc1a 100644
  	ApplyRestartSettings(g_state);
  	g_state.active         = true;
  	g_state.commit_pending = std::any_of(g_state.settings.begin(), g_state.settings.end(), [](const Setting& st) { return st.dirty; });
-@@ -1048,12 +1053,16 @@ void Clear() {
+@@ -1224,12 +1229,17 @@ void Clear() {
  	Bump();
  }
  
 +namespace {
++constexpr uint64_t kReloadEvery = 60; // BC-250 backport: flips between checks of the settings file
 +void ReloadLiveIfChanged(EngineState& s); // BC-250 backport, defined below
 +} // namespace
 +
@@ -50,7 +52,7 @@ index 41111daa..7f3ccc1a 100644
  		return;
  	}
  	std::scoped_lock lock(g_mutex);
-@@ -1076,6 +1085,9 @@ void OnFrameBoundary() {
+@@ -1252,6 +1262,9 @@ void OnFrameBoundary() {
  		WriteStatus(s);
  		changed = true;
  	}
@@ -60,7 +62,7 @@ index 41111daa..7f3ccc1a 100644
  	if (s.captured && s.commit_pending) {
  		s.commit_pending = false;
  		if (CommitLive(s)) {
-@@ -1208,6 +1220,48 @@ std::pair<int, int> CommitStagedLocked(EngineState& s) {
+@@ -1386,6 +1399,46 @@ std::pair<int, int> CommitStagedLocked(EngineState& s) {
  	return {live, restart};
  }
  
@@ -68,8 +70,6 @@ index 41111daa..7f3ccc1a 100644
 +// when its modification time changes (checked every kReloadEvery flips) and its LIVE settings are staged and committed
 +// as the menu's Apply would; a live setting no longer in the file goes back to the game. Restart settings stay as
 +// started. Lets one drive A/B the LOD settings by editing the file.
-+constexpr uint64_t kReloadEvery = 60;
-+
 +void ReloadLiveIfChanged(EngineState& s) {
 +	std::error_code ec;
 +	const auto      mtime = std::filesystem::last_write_time(s.config_path, ec);
@@ -109,3 +109,6 @@ index 41111daa..7f3ccc1a 100644
  } // namespace
  
  bool ApplyStaged(std::string* message) {
+-- 
+2.55.0
+
